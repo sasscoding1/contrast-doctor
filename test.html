@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Contrast doctor tests</title>
+<style>body { font: 16px/1.5 system-ui, sans-serif; margin: 24px; } #box { background: #fff; color: #000; position: absolute; left: 0; top: 0; z-index: -1; } .bad { color: #b00020; font-weight: 700; }</style>
+<h1 id="sum">Running</h1>
+<ol id="out"></ol>
+<div id="box"></div>
+<script src="contrast-doctor.js"></script>
+<script>
+// name, HTML, contrast of the finding (null: nothing to report). The suggested colour must then pass.
+const CASES = [
+  ["#767676 on white passes by a hair", `<p style="color:#767676">Text</p>`, null],
+  ["#777777 on white just fails", `<p style="color:#777">Text</p>`, 4.47],
+  ["the same grey is fine for a big heading", `<p style="color:#777;font-size:24px">Text</p>`, null],
+  ["19px bold counts as big", `<p style="color:#777;font-size:19px;font-weight:700">Text</p>`, null],
+  ["19px normal does not", `<p style="color:#777;font-size:19px">Text</p>`, 4.47],
+  ["white on yellow", `<p style="color:#fff;background:#ffd400">Text</p>`, 1.42],
+  ["the background of a parent counts", `<div style="background:#222"><p style="color:#333"><b>Text</b></p></div>`, 1.25],
+  ["a see-through colour", `<p style="color:rgba(0,0,0,.4)">Text</p>`, 2.84],
+  ["a see-through background", `<div style="background:rgba(0,0,0,.5)"><p style="color:#fff">Text</p></div>`, 3.97],
+  ["opacity on a parent", `<div style="opacity:.4"><p style="color:#000">Text</p></div>`, 2.84, "stuck"],
+  ["modern colour functions", `<p style="color:oklch(0.8 0 0)">Text</p>`, 1.86],
+  ["a pale placeholder", `<style>#box input::placeholder{color:#bbb}</style><input placeholder="Email" style="background:#fff">`, 1.91, "hint"],
+  ["disabled controls are left out", `<button disabled style="color:#ccc;background:#fff">Text</button>`, null],
+  ["hidden text is left out", `<p style="color:#eee;display:none">Text</p>`, null],
+  ["empty elements are left out", `<p style="color:#eee"> </p>`, null],
+  ["text on a photo is not judged", `<div style="background:linear-gradient(#000,#fff)"><p style="color:#888">Text</p></div>`, null, "unsure"]
+];
+const box = document.getElementById("box");
+let bad = 0;
+for (const [title, html, want, kind] of CASES) {
+  box.innerHTML = html;
+  const found = contrastDoctor.check(box), got = found[0]?.ratio ?? null;
+  let good = want === null ? found.length === 0 : found.length === 1 && Math.abs(got - want) <= 0.02;
+  if ((kind === "unsure") !== (found.unsure.length === 1)) good = false;
+  let after = "";
+  if (found[0] && kind === "stuck") good &&= found[0].colour === null;
+  else if (found[0]) {
+    if (kind === "hint") box.insertAdjacentHTML("beforeend", `<style>#box input::placeholder{color:${found[0].colour} !important}</style>`);
+    else found[0].element.style.color = found[0].colour;
+    after = contrastDoctor.check(box).length;
+    good &&= after === 0;
+  }
+  if (!good) bad++;
+  document.getElementById("out").insertAdjacentHTML("beforeend", `<li class="${good ? "" : "bad"}">${title}${good ? "" : ` (got ${got}, wanted ${want}, colour ${found[0]?.colour}, left after the fix: ${after})`}</li>`);
+}
+box.remove();
+const pairs = [["#000", "#fff", 21], ["#fff", "#fff", 1], ["rgb(255, 0, 0)", "#fff", 4]].filter(([a, b, r]) => Math.abs(contrastDoctor.ratio(a, b) - r) > 0.01);
+bad += pairs.length;
+document.getElementById("out").insertAdjacentHTML("beforeend", `<li class="${pairs.length ? "bad" : ""}">black, white and red give the known numbers</li>`);
+document.getElementById("sum").textContent = bad ? `${bad} of ${CASES.length + 1} failed` : `All ${CASES.length + 1} tests pass`;
+</script>
